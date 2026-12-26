@@ -1,36 +1,36 @@
-import random
-import re
-import subprocess
-import sys
 from collections import defaultdict
+from pathlib import Path
+import subprocess
+import tempfile
 
 
 class MAC:
-
-    def __init__(self):
-        import pandas as pd
-        self.pd = pd
+    def __init__(self, voice=None):
+        self.voice = voice
         self.speaker_profile = self.build_voices_profile()
 
     def build_voices_profile(self):
-        profile_dict = defaultdict(list)
-        output_bytes = subprocess.check_output(["say", "-v", "?"]).decode(sys.stdout.encoding)
-        lang_list = [[p.strip() for p in re.split('  +', s)] for s in str(output_bytes).split("\n") if
-                     len(s.strip()) > 0]
-        for lang in lang_list:
-            profile_dict[lang[1]].append(lang[0])
-        return profile_dict
+        profiles = defaultdict(list)
+        output = subprocess.check_output(["say", "-v", "?"], text=True)
+        for line in output.splitlines():
+            # A name can contain spaces and a parenthesized locale.
+            fields = line.partition("#")[0].strip().rsplit(None, 1)
+            if len(fields) == 2:
+                name, locale = fields
+                profiles[locale].append(name)
+        return profiles
 
-    def transform_into_mp3(self, fname):
-        subprocess.check_output(
-            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", f"{fname}.aiff", "-f", "mp3", "-acodec",
-             "libmp3lame", "-ab", "192000", "-ar",
-             "44100", f"{fname}.mp3"])
-        subprocess.call(['rm', f"{fname}.aiff"])
-
-    # ref: https://gist.github.com/jeffeuxMartin/b96382cbee4a0e1eaa38b28925dc0b16
-    def __call__(self, text, outfile, lang='en_US'):
-        lang = lang.replace("-", "_")
-        subprocess.check_output(
-            ["say", '-v', random.choice(self.speaker_profile[lang]), f'{text}', '-o', f'{outfile}'])
-        self.transform_into_mp3(outfile)
+    def __call__(self, text, outfile, lang="en_US"):
+        voices = self.speaker_profile.get(lang.replace("-", "_"), [])
+        if not voices:
+            raise ValueError(f"No installed voice for {lang}. Inspect say -v '?'.")
+        if self.voice and self.voice not in voices:
+            raise ValueError(f"Voice {self.voice!r} is not installed for {lang}.")
+        output = Path(f"{outfile}.mp3")
+        with tempfile.TemporaryDirectory(dir=output.parent) as folder:
+            clip = Path(folder) / "speech.aiff"
+            subprocess.run(["say", "-v", self.voice or voices[0], "-o", str(clip)],
+                           input=text, text=True, check=True)
+            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-n", "-i", str(clip),
+                            "-c:a", "libmp3lame", "-b:a", "192k", "-ar", "44100", str(output)],
+                           check=True)
