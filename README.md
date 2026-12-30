@@ -4,6 +4,8 @@ Plan one utterance per line, generate audio and resume interrupted batches.
 Start with a preview. No provider, credentials, FFmpeg or third-party Python
 packages are needed to count lines and see output names.
 
+[Examples](examples) · [Dependencies](requirements.txt)
+
 ## Preview a Chinese corpus
 
 Run from this checkout with Python 3.9+.
